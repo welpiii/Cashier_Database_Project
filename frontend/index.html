@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kasir</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+
+    <!-- KIRI: tombol produk -->
+    <section class="left">
+      <div class="filters" id="filters"></div>
+      <div class="grid" id="grid"></div>
+    </section>
+
+    <!-- KANAN: pesanan -->
+    <aside class="right">
+      <div class="order-head">
+        <span>MENU</span>
+        <span>HARGA</span>
+      </div>
+      <ul class="order-list" id="orderList"></ul>
+      <div class="order-foot">
+        <div class="row"><span>TAX (10%)</span><span id="tax">Rp 0</span></div>
+        <div class="row total"><span>TOTAL</span><span id="total">Rp 0</span></div>
+        <div class="actions">
+          <button class="btn-clear" id="btnClear">Batal</button>
+          <button class="btn-ok" id="btnOk">OKE</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- POPUP VARIAN -->
+  <div class="overlay" id="overlay" hidden>
+    <div class="popup" role="dialog" aria-modal="true" aria-labelledby="popupTitle">
+      <div class="popup-head">
+        <h2 id="popupTitle"></h2>
+        <button class="popup-close" id="popupClose" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="variant-list" id="variantList"></div>
+    </div>
+  </div>
+
+  <script src="products.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
