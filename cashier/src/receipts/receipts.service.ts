@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CreateReceiptInput } from './receipt.schema';
@@ -75,6 +79,67 @@ export class ReceiptsService {
       total: Number(grandTotal),
       items: receiptItems.map((item) => ({
         productId: item.productId,
+        netSales: Number(item.netSales),
+        tax: Number(item.tax),
+        totalAmount: Number(item.totalAmount),
+      })),
+    };
+  }
+
+  /** Lists receipts (newest first), with a line-item count and grand total. */
+  async findAll() {
+    const receipts = await this.prisma.receipt.findMany({
+      include: { receiptItems: true },
+      orderBy: [{ transDate: 'desc' }, { transTime: 'desc' }],
+    });
+
+    return receipts.map((r) => ({
+      receiptNumber: r.receiptNumber,
+      outlet: r.outlet,
+      transDate: r.transDate,
+      transTime: r.transTime,
+      paymentMethod: r.paymentMethod,
+      useLoyaltyCard: r.useLoyaltyCard === 1,
+      itemCount: r.receiptItems.length,
+      total: r.receiptItems.reduce(
+        (sum, item) => sum + Number(item.totalAmount),
+        0,
+      ),
+    }));
+  }
+
+  /** Returns one receipt with its items, or 404 if it does not exist. */
+  async findOne(receiptNumber: string) {
+    const receipt = await this.prisma.receipt.findUnique({
+      where: { receiptNumber },
+      include: {
+        receiptItems: {
+          include: {
+            product: { include: { menuItem: true } },
+          },
+        },
+      },
+    });
+
+    if (!receipt) {
+      throw new NotFoundException(`Receipt ${receiptNumber} not found`);
+    }
+
+    return {
+      receiptNumber: receipt.receiptNumber,
+      outlet: receipt.outlet,
+      transDate: receipt.transDate,
+      transTime: receipt.transTime,
+      paymentMethod: receipt.paymentMethod,
+      useLoyaltyCard: receipt.useLoyaltyCard === 1,
+      total: receipt.receiptItems.reduce(
+        (sum, item) => sum + Number(item.totalAmount),
+        0,
+      ),
+      items: receipt.receiptItems.map((item) => ({
+        productId: item.productId,
+        productName: item.product.menuItem.productName,
+        variant: item.product.variant ?? '-',
         netSales: Number(item.netSales),
         tax: Number(item.tax),
         totalAmount: Number(item.totalAmount),

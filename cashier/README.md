@@ -1,132 +1,270 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Cashier API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Backend kasir (point-of-sale) berbasis **NestJS + Prisma (MySQL/MariaDB)**.
+Menyediakan data produk & kategori untuk frontend, dan menyimpan transaksi
+(struk) ke database.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+Fokus project ini ada pada **desain database dan API-nya**, bukan tampilan web.
+Frontend statis di `../frontend` sengaja dibuat sederhana.
 
-## Description
+---
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Daftar isi
 
-## Project setup
+- [Arsitektur singkat](#arsitektur-singkat)
+- [Skema database](#skema-database)
+- [Menjalankan secara lokal](#menjalankan-secara-lokal)
+- [API endpoints](#api-endpoints)
+  - [GET /products](#get-products)
+  - [GET /categories](#get-categories)
+  - [POST /receipts](#post-receipts)
+  - [GET /receipts](#get-receipts)
+  - [GET /receipts/:receiptNumber](#get-receiptsreceiptnumber)
 
-```bash
-$ npm install
+---
+
+## Arsitektur singkat
+
+```
+frontend/ (HTML + JS statis)
+      │  fetch
+      ▼
+NestJS API (cashier/)
+      │  Prisma Client + driver adapter MariaDB
+      ▼
+MySQL / MariaDB
 ```
 
-## Compile and run the project
+- `PrismaService` (global) membungkus `PrismaClient` dan membuka koneksi lewat
+  driver adapter MariaDB saat modul start.
+- Tiap domain punya modulnya sendiri: `products`, `categories`, `receipts`.
+- Validasi input `POST /receipts` memakai **Zod** lewat `@Body({ schema })`
+  (fitur native NestJS 12 untuk Standard Schema).
+
+---
+
+## Skema database
+
+Lima tabel, didefinisikan di [`prisma/schema.prisma`](prisma/schema.prisma).
+Nama tabel/kolom di DB memakai PascalCase (lewat `@map`), sementara model Prisma
+memakai camelCase.
+
+| Tabel          | Kolom kunci                                                        | Keterangan                                                                 |
+| -------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| `Categories`   | `CategoryId` (PK), `CategoryName` (unik)                           | Kategori menu, mis. Coffee, Tea, Snacks.                                    |
+| `MenuItems`    | `MenuId` (PK), `ProductName` (unik), `CategoryId` (FK)            | Satu nama menu, mis. "Americano". Satu menu bisa punya banyak varian.      |
+| `Products`     | `ProductId` (PK), `MenuId` (FK), `Variant`, `Price`               | Varian konkret yang dijual (mis. "Americano / Hot Arabica") beserta harga. |
+| `Receipts`     | `ReceiptNumber` (PK), `Outlet`, `TransDate`, `TransTime`, ...      | Satu transaksi/struk.                                                      |
+| `ReceiptItems` | `(ReceiptNumber, ProductId)` (PK gabungan), `NetSales`, `Tax`, ... | Baris item dalam sebuah struk.                                             |
+
+Relasi: `Category 1—N MenuItem 1—N Product 1—N ReceiptItem N—1 Receipt`.
+
+Constraint penting:
+
+- `MenuItems.ProductName` unik, dan `Products(MenuId, Variant)` unik — mencegah
+  duplikat varian untuk satu menu.
+- `ReceiptItems` memakai primary key gabungan `(ReceiptNumber, ProductId)`,
+  sehingga satu produk muncul paling banyak sekali per struk (kuantitas
+  dikalikan ke `NetSales`/`Tax`/`TotalAmount`).
+
+### Catatan Prisma 7
+
+Prisma 7 memakai **query compiler** + **driver adapter**, jadi:
+
+- `datasource` di schema tidak lagi memuat `url`. Connection string dibaca dari
+  `DATABASE_URL` lewat [`prisma.config.ts`](prisma.config.ts).
+- `PrismaService` membuat `PrismaClient` dengan `new PrismaMariaDb(DATABASE_URL)`.
+
+---
+
+## Menjalankan secara lokal
+
+Butuh: Node.js 22.12+ (NestJS 12 ESM memakai `require(esm)`) dan MySQL/MariaDB.
 
 ```bash
-# development
-$ npm run start
+# 1. Install dependency
+npm install
 
-# watch mode
-$ npm run start:dev
+# 2. Siapkan environment
+cp .env.example .env
+#   Edit .env: isi DATABASE_URL ke database MySQL kamu, dan JWT_SECRET acak.
+#   JWT_SECRET acak: node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"
 
-# production mode
-$ npm run start:prod
+# 3. Buat tabel di database sesuai schema
+npx prisma db push
+
+# 4. Isi data awal (96 produk, dari frontend/products.js)
+npm run db:seed
+
+# 5. Jalankan API
+npm run start        # atau: npm run start:dev (watch mode)
 ```
 
-## Run tests
+API berjalan di `http://localhost:3000` (ubah lewat `PORT`).
 
-```bash
-# unit tests
-$ npm run test
+Frontend: buka `../frontend/index.html` di browser. Secara default ia memanggil
+`http://localhost:3000`; kalau API tidak tersedia, ia jatuh kembali ke data
+produk lokal di `products.js`.
 
-# e2e tests
-$ npm run test:e2e
+### Perintah lain
 
-# test coverage
-$ npm run test:cov
+| Perintah           | Fungsi                               |
+| ------------------ | ------------------------------------ |
+| `npm run build`    | Compile ke `dist/`.                  |
+| `npm test`         | Unit test (Jest).                    |
+| `npm run lint`     | Lint (oxlint).                       |
+| `npm run db:seed`  | Seed database dari `products.js`.    |
+
+---
+
+## API endpoints
+
+Base URL: `http://localhost:3000`. Semua response berformat JSON. CORS aktif.
+
+### GET /products
+
+Daftar semua produk, sudah diratakan ke bentuk yang dipakai frontend.
+
+**Response `200`**
+
+```json
+[
+  {
+    "id": 4,
+    "name": "Americano",
+    "variant": "Hot Houseblend",
+    "category": "Coffee",
+    "price": 20000,
+    "desc": "Minuman kopi hitam ..."
+  }
+]
 ```
 
-## Deployment
+`variant` bernilai `"-"` jika produk tidak punya varian. `price` berupa angka
+(rupiah penuh, bukan string).
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+---
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+### GET /categories
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+Daftar kategori.
+
+**Response `200`**
+
+```json
+[
+  { "id": 1, "name": "Add on" },
+  { "id": 3, "name": "Coffee" }
+]
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+---
 
-## Observability
+### POST /receipts
 
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
+Membuat transaksi baru. Pajak (10%) dan total **dihitung ulang di server** dari
+harga produk di database — nilai uang yang dikirim client diabaikan.
 
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
+**Request body**
 
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-To add it to this project, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
-
-```bash
-$ npx @nestjs/observe link
+```json
+{
+  "outlet": "WEB",
+  "paymentMethod": "CASH",
+  "useLoyaltyCard": false,
+  "items": [
+    { "productId": 4, "quantity": 2 },
+    { "productId": 93, "quantity": 1 }
+  ]
+}
 ```
 
-It installs `@nestjs/observe`, wires it into `AppModule` and `main.ts`, and writes the app key and secret into `.env`, which every `nest start` script (`start`, `start:dev`, `start:debug`) then loads. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
+| Field            | Tipe    | Aturan                                   |
+| ---------------- | ------- | ---------------------------------------- |
+| `outlet`         | string  | 1–10 karakter.                           |
+| `paymentMethod`  | string  | 1–20 karakter (mis. `CASH`, `QRIS`).     |
+| `useLoyaltyCard` | boolean | opsional, default `false`.               |
+| `items`          | array   | minimal 1 item.                          |
+| `items[].productId` | int  | > 0, harus ada di tabel `Products`.      |
+| `items[].quantity`  | int  | > 0.                                     |
 
-Or do it by hand:
+Item dengan `productId` yang sama digabung otomatis.
 
-```bash
-$ npm install @nestjs/observe
+**Response `201`**
+
+```json
+{
+  "receiptNumber": "R-20261204-143501-482",
+  "outlet": "WEB",
+  "paymentMethod": "CASH",
+  "useLoyaltyCard": false,
+  "total": 74800,
+  "items": [
+    { "productId": 4, "netSales": 40000, "tax": 4000, "totalAmount": 44000 },
+    { "productId": 93, "netSales": 28000, "tax": 2800, "totalAmount": 30800 }
+  ]
+}
 ```
 
-Then follow the [setup guide](https://docs.nestjs.com/observability/sdk) - it takes a single import and an app key.
+Receipt dan semua item-nya ditulis dalam satu transaksi database (`$transaction`).
 
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
+**Error**
 
-## Resources
+- `400` — body tidak valid (Zod) atau ada `productId` yang tidak dikenal.
 
-Check out a few resources that may come in handy when working with NestJS:
+---
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+### GET /receipts
 
-## Support
+Daftar struk, terbaru lebih dulu, dengan jumlah item dan total.
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+**Response `200`**
 
-## Stay in touch
+```json
+[
+  {
+    "receiptNumber": "R-20261204-143501-482",
+    "outlet": "WEB",
+    "transDate": "2026-12-04T00:00:00.000Z",
+    "transTime": "1970-01-01T14:35:01.000Z",
+    "paymentMethod": "CASH",
+    "useLoyaltyCard": false,
+    "itemCount": 2,
+    "total": 74800
+  }
+]
+```
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+---
 
-## License
+### GET /receipts/:receiptNumber
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Detail satu struk beserta item-nya (termasuk nama produk & varian).
+
+**Response `200`**
+
+```json
+{
+  "receiptNumber": "R-20261204-143501-482",
+  "outlet": "WEB",
+  "transDate": "2026-12-04T00:00:00.000Z",
+  "transTime": "1970-01-01T14:35:01.000Z",
+  "paymentMethod": "CASH",
+  "useLoyaltyCard": false,
+  "total": 74800,
+  "items": [
+    {
+      "productId": 4,
+      "productName": "Americano",
+      "variant": "Hot Houseblend",
+      "netSales": 40000,
+      "tax": 4000,
+      "totalAmount": 44000
+    }
+  ]
+}
+```
+
+**Error**
+
+- `404` — nomor struk tidak ditemukan.
