@@ -1,16 +1,39 @@
 const TAX_RATE = 0.10; // ubah kalau pajaknya beda
+const API_BASE = window.API_BASE || "http://localhost:3000";
+const OUTLET = "WEB";
 const rupiah = n => "Rp " + n.toLocaleString("id-ID");
 
-// Kelompokkan produk berdasarkan nama, varian jadi isi popup
-const groups = [];
-const byName = new Map();
-for (const p of PRODUCTS) {
-  if (!byName.has(p.name)) {
-    const g = { name: p.name, category: p.category, items: [] };
-    byName.set(p.name, g);
-    groups.push(g);
+// Diisi dari API (atau fallback ke products.js kalau API tidak tersedia).
+let products = [];
+let groups = [];
+
+function buildGroups(list) {
+  groups = [];
+  const byName = new Map();
+  for (const p of list) {
+    if (!byName.has(p.name)) {
+      const g = { name: p.name, category: p.category, items: [] };
+      byName.set(p.name, g);
+      groups.push(g);
+    }
+    byName.get(p.name).items.push(p);
   }
-  byName.get(p.name).items.push(p);
+}
+
+// Ambil daftar produk dari backend; kalau gagal, pakai data lokal products.js.
+async function loadProducts() {
+  try {
+    const res = await fetch(`${API_BASE}/products`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    products = await res.json();
+    if (!Array.isArray(products) || products.length === 0) {
+      throw new Error("Daftar produk kosong");
+    }
+  } catch (err) {
+    console.warn("Gagal memuat produk dari API, pakai data lokal:", err);
+    products = typeof PRODUCTS !== "undefined" ? PRODUCTS : [];
+  }
+  buildGroups(products);
 }
 
 const cart = new Map(); // id -> { product, qty }
@@ -29,7 +52,7 @@ let activeCategory = "Semua";
 
 // ---------- Filter kategori ----------
 function renderFilters() {
-  const cats = ["Semua", ...new Set(PRODUCTS.map(p => p.category))];
+  const cats = ["Semua", ...new Set(products.map(p => p.category))];
   $filters.innerHTML = "";
   for (const c of cats) {
     const b = document.createElement("button");
@@ -132,13 +155,48 @@ function renderCart() {
 }
 
 document.getElementById("btnClear").onclick = () => { cart.clear(); renderCart(); };
-$ok.onclick = () => {
-  // TODO: kirim pesanan ke backend (NestJS) di sini
-  alert("Pesanan disimpan. Total: " + $total.textContent);
-  cart.clear();
-  renderCart();
+
+$ok.onclick = async () => {
+  if (cart.size === 0) return;
+
+  const items = [...cart.values()].map(({ product, qty }) => ({
+    productId: product.id,
+    quantity: qty,
+  }));
+
+  $ok.disabled = true;
+  try {
+    const res = await fetch(`${API_BASE}/receipts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        outlet: OUTLET,
+        paymentMethod: "CASH",
+        useLoyaltyCard: false,
+        items,
+      }),
+    });
+    if (!res.ok) {
+      const msg = await res.text();
+      throw new Error(`HTTP ${res.status}: ${msg}`);
+    }
+    const receipt = await res.json();
+    alert(
+      `Pesanan tersimpan.\nNo. Struk: ${receipt.receiptNumber}\nTotal: ${rupiah(receipt.total)}`
+    );
+    cart.clear();
+    renderCart();
+  } catch (err) {
+    console.error(err);
+    alert("Gagal menyimpan pesanan: " + err.message);
+    $ok.disabled = false;
+  }
 };
 
-renderFilters();
-renderGrid();
-renderCart();
+// ---------- Mulai ----------
+(async function init() {
+  await loadProducts();
+  renderFilters();
+  renderGrid();
+  renderCart();
+})();
