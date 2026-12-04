@@ -1,0 +1,71 @@
+// Prisma schema for the Cashier project.
+// Docs: https://www.prisma.io/docs/orm/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model Category {
+  categoryId   Int    @id @map("CategoryId")
+  categoryName String @unique @map("CategoryName") @db.VarChar(50)
+
+  menuItems MenuItem[]
+
+  @@map("Categories")
+}
+
+model MenuItem {
+  menuId      Int    @id @map("MenuId")
+  productName String @unique @map("ProductName") @db.VarChar(100)
+  categoryId  Int    @map("CategoryId")
+
+  category Category  @relation(fields: [categoryId], references: [categoryId])
+  products Product[]
+
+  @@map("MenuItems")
+}
+
+model Product {
+  productId   Int     @id @map("ProductId")
+  menuId      Int     @map("MenuId")
+  variant     String? @map("Variant") @db.VarChar(50)
+  description String? @map("Description") @db.Text
+  price       Decimal @default(0) @map("Price") @db.Decimal(12, 2)
+
+  menuItem     MenuItem      @relation(fields: [menuId], references: [menuId])
+  receiptItems ReceiptItem[]
+
+  @@unique([menuId, variant], map: "uq_products_menu_variant")
+  @@map("Products")
+}
+
+model Receipt {
+  receiptNumber  String   @id @map("ReceiptNumber") @db.VarChar(20)
+  outlet         String   @map("Outlet") @db.VarChar(10)
+  transDate      DateTime @map("TransDate") @db.Date
+  transTime      DateTime @map("TransTime") @db.Time()
+  paymentMethod  String   @map("PaymentMethod") @db.VarChar(20)
+  useLoyaltyCard Int      @default(0) @map("UseLoyaltyCard") @db.SmallInt
+
+  receiptItems ReceiptItem[]
+
+  @@map("Receipts")
+}
+
+model ReceiptItem {
+  receiptNumber String  @map("ReceiptNumber") @db.VarChar(20)
+  productId     Int     @map("ProductId")
+  netSales      Decimal @map("NetSales") @db.Decimal(12, 2)
+  tax           Decimal @map("Tax") @db.Decimal(12, 2)
+  totalAmount   Decimal @map("TotalAmount") @db.Decimal(12, 2)
+
+  receipt Receipt @relation(fields: [receiptNumber], references: [receiptNumber])
+  product Product @relation(fields: [productId], references: [productId])
+
+  @@id([receiptNumber, productId])
+  @@map("ReceiptItems")
+}
