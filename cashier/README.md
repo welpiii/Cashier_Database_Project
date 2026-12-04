@@ -96,9 +96,36 @@ npx prisma db push
 # 4. Isi data awal (96 produk, dari frontend/products.js)
 npm run db:seed
 
-# 5. Jalankan API
+# 5. (Opsional) Import transaksi historis dari Excel
+#    Letakkan Transaction-UNF.xlsx di root repo (sejajar dengan frontend/),
+#    atau berikan path-nya sebagai argumen.
+npm run db:import-transactions
+#    atau: npm run db:import-transactions -- /path/ke/Transaction-UNF.xlsx
+
+# 6. Jalankan API
 npm run start        # atau: npm run start:dev (watch mode)
 ```
+
+### Import transaksi historis (Transaction-UNF.xlsx)
+
+File `Transaction-UNF.xlsx` adalah data transaksi **unnormalized**: satu baris =
+satu item transaksi, dengan kolom produk ikut menempel. Importer
+[`prisma/import-transactions.ts`](prisma/import-transactions.ts) memecahnya ke
+tabel ternormalisasi:
+
+- Kolom file: `ReceiptNumber, Outlet, Date, Time, NetSales, Tax, TotalAmount,
+  PaymentMethod, UseLoyaltyCard, ProductId, ProductName, Variant, Category,
+  Description`.
+- Baris dikelompokkan per `ReceiptNumber` → satu `Receipt` + banyak `ReceiptItem`.
+- `Category`, `MenuItem`, dan `Product` di-`upsert` (aman digabung dengan `db:seed`).
+- `Variant` bernilai `"None"` / `"-"` / kosong diperlakukan sebagai `NULL`.
+- **`NetSales`, `Tax`, `TotalAmount` diambil apa adanya dari file** — ini data
+  historis yang sudah terjadi, jadi tidak dihitung ulang (berbeda dengan
+  `POST /receipts` yang menghitung sendiri untuk transaksi baru).
+- Idempoten: struk yang `ReceiptNumber`-nya sudah ada akan dilewati, jadi aman
+  dijalankan ulang.
+
+Jalankan dengan `npm run db:import-transactions` (lihat langkah 5 di atas).
 
 API berjalan di `http://localhost:3000` (ubah lewat `PORT`).
 
@@ -114,6 +141,7 @@ produk lokal di `products.js`.
 | `npm test`         | Unit test (Jest).                    |
 | `npm run lint`     | Lint (oxlint).                       |
 | `npm run db:seed`  | Seed database dari `products.js`.    |
+| `npm run db:import-transactions` | Import transaksi dari `Transaction-UNF.xlsx`. |
 
 ---
 
