@@ -1,7 +1,6 @@
 import 'dotenv/config';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 
@@ -19,8 +18,10 @@ type FrontendProduct = {
  * stays in sync with a single source of truth (frontend/products.js).
  */
 function loadFrontendProducts(): FrontendProduct[] {
-  const here = dirname(fileURLToPath(import.meta.url));
-  const productsPath = resolve(here, '../../frontend/products.js');
+  // Scripts are run from the `cashier/` directory (via npm/prisma scripts),
+  // so resolve the frontend data relative to the current working directory.
+  // Avoids import.meta, which breaks when the file is treated as CommonJS.
+  const productsPath = resolve(process.cwd(), '../frontend/products.js');
   const src = readFileSync(productsPath, 'utf8');
   const match = src.match(/const PRODUCTS = (\[[\s\S]*?\]);/);
   if (!match) {

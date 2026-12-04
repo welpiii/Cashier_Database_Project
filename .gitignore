@@ -1,0 +1,4 @@
+# Raw data files (e.g. Transaction-UNF.xlsx) are imported into the DB via
+# cashier/prisma/import-transactions.ts and should not be committed.
+*.xlsx
+*.xls
