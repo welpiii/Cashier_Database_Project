@@ -1,0 +1,52 @@
+CREATE TABLE Categories (
+    CategoryId INT NOT NULL,
+    CategoryName VARCHAR(50) NOT NULL,
+    CONSTRAINT pk_categories PRIMARY KEY (CategoryId),
+    CONSTRAINT uq_categories_name UNIQUE (CategoryName)
+);
+
+CREATE TABLE MenuItems (
+    MenuId INT NOT NULL,
+    ProductName VARCHAR(100) NOT NULL,
+    CategoryId INT NOT NULL,
+    CONSTRAINT pk_menuitems PRIMARY KEY (MenuId),
+    CONSTRAINT uq_menuitems_name UNIQUE (ProductName),
+    CONSTRAINT fk_menuitems_category FOREIGN KEY (CategoryId)
+        REFERENCES Categories (CategoryId)
+);
+
+CREATE TABLE Products (
+    ProductId INT NOT NULL,
+    MenuId INT NOT NULL,
+    Variant VARCHAR(50) NULL,
+    Description TEXT NULL,
+    CONSTRAINT pk_products PRIMARY KEY (ProductId),
+    CONSTRAINT uq_products_menu_variant UNIQUE (MenuId, Variant),
+    CONSTRAINT fk_products_menu FOREIGN KEY (MenuId)
+        REFERENCES MenuItems (MenuId)
+);
+
+CREATE TABLE Receipts (
+    ReceiptNumber VARCHAR(20) NOT NULL,
+    Outlet VARCHAR(10) NOT NULL,
+    TransDate DATE NOT NULL,
+    TransTime TIME NOT NULL,
+    PaymentMethod VARCHAR(20) NOT NULL,
+    UseLoyaltyCard SMALLINT NOT NULL DEFAULT 0,
+    CONSTRAINT pk_receipts PRIMARY KEY (ReceiptNumber),
+    CONSTRAINT ck_receipts_loyalty CHECK (UseLoyaltyCard IN (0, 1))
+);
+
+CREATE TABLE ReceiptItems (
+    ReceiptNumber VARCHAR(20) NOT NULL,
+    ProductId INT NOT NULL,
+    NetSales DECIMAL(12,2) NOT NULL,
+    Tax DECIMAL(12,2) NOT NULL,
+    TotalAmount DECIMAL(12,2) NOT NULL,
+    CONSTRAINT pk_receiptitems PRIMARY KEY (ReceiptNumber, ProductId),
+    CONSTRAINT fk_receiptitems_receipt FOREIGN KEY (ReceiptNumber)
+        REFERENCES Receipts (ReceiptNumber),
+    CONSTRAINT fk_receiptitems_product FOREIGN KEY (ProductId)
+        REFERENCES Products (ProductId),
+    CONSTRAINT ck_receiptitems_nonneg CHECK (NetSales >= 0 AND Tax >= 0 AND TotalAmount >= 0)
+);
