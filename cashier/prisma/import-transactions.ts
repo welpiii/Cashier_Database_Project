@@ -217,12 +217,17 @@ async function main() {
     // Collapse duplicate products within one receipt (composite PK constraint).
     const byProduct = new Map<
       number,
-      { netSales: number; tax: number; totalAmount: number }
+      { price: number; netSales: number; tax: number; totalAmount: number }
     >();
     for (const item of group.items) {
       const pid = toInt(item.ProductId);
-      const prev = byProduct.get(pid) ?? { netSales: 0, tax: 0, totalAmount: 0 };
+      const prev =
+        byProduct.get(pid) ?? { price: 0, netSales: 0, tax: 0, totalAmount: 0 };
       byProduct.set(pid, {
+        // Unit price = per-line TotalAmount (quantity is 1 per source row).
+        // Using the last non-zero value keeps the real price even on
+        // loyalty rows where NetSales/Tax/TotalAmount are 0.
+        price: toNumber(item.TotalAmount) || prev.price,
         netSales: prev.netSales + toNumber(item.NetSales),
         tax: prev.tax + toNumber(item.Tax),
         totalAmount: prev.totalAmount + toNumber(item.TotalAmount),
@@ -244,6 +249,7 @@ async function main() {
         data: [...byProduct.entries()].map(([productId, v]) => ({
           receiptNumber,
           productId,
+          price: v.price,
           netSales: v.netSales,
           tax: v.tax,
           totalAmount: v.totalAmount,

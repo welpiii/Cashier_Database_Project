@@ -66,8 +66,8 @@ describe('ReceiptsService.create', () => {
 
     // 20000*2 = 40000 net, +4000 tax = 44000 ; 28000 net, +2800 = 30800
     expect(result.items).toEqual([
-      { productId: 4, netSales: 40000, tax: 4000, totalAmount: 44000 },
-      { productId: 93, netSales: 28000, tax: 2800, totalAmount: 30800 },
+      { productId: 4, price: 20000, netSales: 40000, tax: 4000, totalAmount: 44000 },
+      { productId: 93, price: 28000, netSales: 28000, tax: 2800, totalAmount: 30800 },
     ]);
     expect(result.total).toBe(74800);
     expect(result.receiptNumber).toMatch(/^R-\d{8}-\d{6}-\d{3}$/);
@@ -90,6 +90,7 @@ describe('ReceiptsService.create', () => {
     expect(result.items).toHaveLength(1);
     expect(result.items[0]).toEqual({
       productId: 4,
+      price: 20000,
       netSales: 60000,
       tax: 6000,
       totalAmount: 66000,

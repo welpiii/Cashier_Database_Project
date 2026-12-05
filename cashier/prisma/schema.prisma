@@ -59,6 +59,7 @@ model Receipt {
 model ReceiptItem {
   receiptNumber String  @map("ReceiptNumber") @db.VarChar(20)
   productId     Int     @map("ProductId")
+  price         Decimal @default(0) @map("Price") @db.Decimal(12, 2)
   netSales      Decimal @map("NetSales") @db.Decimal(12, 2)
   tax           Decimal @map("Tax") @db.Decimal(12, 2)
   totalAmount   Decimal @map("TotalAmount") @db.Decimal(12, 2)

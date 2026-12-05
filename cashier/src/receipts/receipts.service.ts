@@ -42,12 +42,14 @@ export class ReceiptsService {
     let grandTotal = new Prisma.Decimal(0);
     const receiptItems = products.map((product) => {
       const qty = quantityByProduct.get(product.productId)!;
-      const netSales = new Prisma.Decimal(product.price).mul(qty);
+      const price = new Prisma.Decimal(product.price);
+      const netSales = price.mul(qty);
       const tax = netSales.mul(TAX_RATE).toDecimalPlaces(2);
       const totalAmount = netSales.add(tax);
       grandTotal = grandTotal.add(totalAmount);
       return {
         productId: product.productId,
+        price,
         netSales,
         tax,
         totalAmount,
@@ -79,6 +81,7 @@ export class ReceiptsService {
       total: Number(grandTotal),
       items: receiptItems.map((item) => ({
         productId: item.productId,
+        price: Number(item.price),
         netSales: Number(item.netSales),
         tax: Number(item.tax),
         totalAmount: Number(item.totalAmount),
@@ -140,6 +143,7 @@ export class ReceiptsService {
         productId: item.productId,
         productName: item.product.menuItem.productName,
         variant: item.product.variant ?? '-',
+        price: Number(item.price),
         netSales: Number(item.netSales),
         tax: Number(item.tax),
         totalAmount: Number(item.totalAmount),

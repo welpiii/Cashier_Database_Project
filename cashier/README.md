@@ -55,7 +55,7 @@ memakai camelCase.
 | `MenuItems`    | `MenuId` (PK), `ProductName` (unik), `CategoryId` (FK)            | Satu nama menu, mis. "Americano". Satu menu bisa punya banyak varian.      |
 | `Products`     | `ProductId` (PK), `MenuId` (FK), `Variant`, `Price`               | Varian konkret yang dijual (mis. "Americano / Hot Arabica") beserta harga. |
 | `Receipts`     | `ReceiptNumber` (PK), `Outlet`, `TransDate`, `TransTime`, ...      | Satu transaksi/struk.                                                      |
-| `ReceiptItems` | `(ReceiptNumber, ProductId)` (PK gabungan), `NetSales`, `Tax`, ... | Baris item dalam sebuah struk.                                             |
+| `ReceiptItems` | `(ReceiptNumber, ProductId)` (PK gabungan), `Price`, `NetSales`, `Tax`, ... | Baris item dalam sebuah struk (`Price` = harga satuan saat transaksi).      |
 
 Relasi: `Category 1—N MenuItem 1—N Product 1—N ReceiptItem N—1 Receipt`.
 
@@ -228,12 +228,13 @@ Item dengan `productId` yang sama digabung otomatis.
   "useLoyaltyCard": false,
   "total": 74800,
   "items": [
-    { "productId": 4, "netSales": 40000, "tax": 4000, "totalAmount": 44000 },
-    { "productId": 93, "netSales": 28000, "tax": 2800, "totalAmount": 30800 }
+    { "productId": 4, "price": 20000, "netSales": 40000, "tax": 4000, "totalAmount": 44000 },
+    { "productId": 93, "price": 28000, "netSales": 28000, "tax": 2800, "totalAmount": 30800 }
   ]
 }
 ```
 
+`price` adalah harga satuan produk; `netSales` = `price` × kuantitas.
 Receipt dan semua item-nya ditulis dalam satu transaksi database (`$transaction`).
 
 **Error**
@@ -285,6 +286,7 @@ Detail satu struk beserta item-nya (termasuk nama produk & varian).
       "productId": 4,
       "productName": "Americano",
       "variant": "Hot Houseblend",
+      "price": 20000,
       "netSales": 40000,
       "tax": 4000,
       "totalAmount": 44000
